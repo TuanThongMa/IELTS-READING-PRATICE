@@ -64,9 +64,56 @@
 .customMeaning { margin-top: 5px; color: var(--primary-soft-text); }
 .context { max-width: 350px; color: var(--text-secondary); }
 .passageSource { margin-top: 5px; color: var(--primary-soft-text); font-size: 11px; }
-.statusSelect { max-width: 132px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text-secondary); font: inherit; font-size: 11px; font-weight: 600; }
-.statusSelect.learning { border-color: #86efac; background: var(--success-bg); color: var(--success); }
-.statusSelect.mastered { border-color: var(--success); background: var(--success); color: var(--on-primary); }
+/* .statusSelect { max-width: 132px; padding: 6px 8px; border: 1px solid var(--border); border-radius: 99px; background: var(--surface); color: var(--text-secondary); font: inherit; font-size: 11px; font-weight: 600; }
+.statusSelect.learning { border-color: #ebeeec; background: var(--success-bg); color: var(--success); }
+.statusSelect.mastered { border-color: var(--success); background: var(--success); color: var(--on-primary); } */
+.statusSelect {
+  max-width: 132px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 99px;
+  background: var(--surface);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* 1. Khóa màu mặc định cho toàn bộ danh sách xổ xuống để không bị đổi màu theo <select> */
+.statusSelect option {
+  background-color: var(--surface, #ffffff);
+  color: var(--text-secondary, #374151);
+  font-weight: 500;
+}
+
+/* 2. (Tùy chọn) Giữ màu nhận diện riêng cho từng option trong menu xổ xuống */
+.statusSelect option[value="NEW"] {
+  background-color: var(--surface, #ffffff);
+  color: var(--text-secondary, #374151);
+}
+
+.statusSelect option[value="LEARNING"] {
+  background-color: var(--success-bg);
+  color: var(--success);
+}
+
+.statusSelect option[value="MASTERED"] {
+  background-color: var(--success);
+  color: var(--on-primary);
+}
+
+/* Màu của nút <select> sau khi chọn */
+.statusSelect.learning {
+  border-color: #86efac;
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.statusSelect.mastered {
+  border-color: var(--success);
+  background: var(--success);
+  color: var(--on-primary);
+}
 .rowActions { min-width: 100px; white-space: nowrap; }
 .rowActions button { padding: 3px 4px; border: 0; background: transparent; color: var(--primary); font: inherit; font-size: 12px; cursor: pointer; }
 .rowActions .deleteNote { color: var(--danger); }

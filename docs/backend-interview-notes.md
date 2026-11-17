@@ -115,3 +115,11 @@ Tài liệu tích lũy các kiến thức rút ra trong quá trình xây dựng 
 **Điểm phỏng vấn:** Form validation cải thiện trải nghiệm nhưng backend vẫn là ranh giới tin cậy. Hợp đồng API cần nhất quán giữa DTO, validator, persistence và bước publish; kiểm thử luồng create → reload → publish → learner read mới bắt được các lỗi mà chỉ kiểm tra HTTP 201 sau khi tạo không thấy được.
 
 **Điểm phỏng vấn:** H2 không thay thế được PostgreSQL hoàn toàn. Integration test này chạy với PostgreSQL để kiểm tra migration và SQL thực tế; nó chỉ chạy khi đặt `RUN_POSTGRES_INTEGRATION_TESTS=true` cùng `DB_URL`, `DB_USERNAME`, `DB_PASSWORD`. Migration V16 hiện có cú pháp nhiều `ADD COLUMN` mà H2 không hỗ trợ trong chế độ này. Không sửa migration lịch sử đã được áp dụng chỉ để làm test H2 chạy; giải pháp lâu dài là chuyển test sang Testcontainers hoặc cấu hình database test riêng.
+
+## 16. Unified history for passage and full-test attempts
+
+**Đã triển khai; cần kiểm thử:** `/api/reading/history` hợp nhất các lượt passage (`quiz_attempts`) và full test (`reading_test_attempts`) bằng `UNION ALL`, sắp theo thời gian nộp rồi phân trang chung. Mỗi dòng có `type` để frontend phân biệt hai loại attempt và mở đúng trang kết quả. Bộ lọc `passageId` giữ nguyên; `testId` lọc full test; gửi cả hai cùng lúc trả `400`. Mọi nhánh truy vấn ràng buộc kết quả theo `user_id` hiện tại. Dropdown lấy lựa chọn từ `/api/reading/history/filters`; backend dùng `EXISTS` để chỉ trả về các nội dung tài khoản đó đã nộp, không tải toàn bộ thư viện rồi lọc trên trình duyệt.
+
+**Điểm phỏng vấn:** `UNION ALL` phù hợp vì hai bảng chứa các loại attempt khác nhau và mỗi hàng cần giữ nguyên; không cần chi phí khử trùng lặp của `UNION`. Vì ID hai bảng độc lập nên frontend dùng cặp `(type, attemptId)` làm khóa và chọn URL kết quả theo `type`.
+
+**Điểm phỏng vấn:** Full test lưu snapshot số câu đúng và band tại thời điểm nộp, nên lịch sử lấy các số liệu đó trực tiếp thay vì chấm lại nội dung có thể đã thay đổi. Passage hiện vẫn dùng service kết quả hiện có cho từng dòng passage trong trang, tối đa 20 dòng; đây là điểm cần đo và có thể tối ưu bằng truy vấn batch nếu lịch sử tăng lớn. Phân trang hiện dùng `LIMIT/OFFSET` để thống nhất API; với dữ liệu lớn và trang sâu có thể chuyển sang keyset pagination theo `(submitted_at, attempt_id, type)`.
