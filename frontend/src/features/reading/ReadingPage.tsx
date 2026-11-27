@@ -293,6 +293,8 @@ const variantLabels: Record<string, string> = {
   FLOW_CHART_COMPLETION: "Flow-chart Completion", SHORT_ANSWER: "Short Answer",
 };
 
+const LIBRARY_PAGE_SIZE = 9;
+
 export function ReadingLibrary({ user, onLogout }: { user: AccountUser | null; onLogout: () => void | Promise<void> }) {
   const authenticated = Boolean(user);
   const [searchParams] = useSearchParams();
@@ -302,6 +304,8 @@ export function ReadingLibrary({ user, onLogout }: { user: AccountUser | null; o
   const [status, setStatus] = useState("loading");
   const [contentType, setContentType] = useState<"passage" | "test">(() => searchParams.get("type") === "test" ? "test" : "passage");
   const [partNumber, setPartNumber] = useState<number | null>(null);
+  const [page, setPage] = useState(1);
+  const resultsRef = useRef<HTMLElement>(null);
   const [pendingStart, setPendingStart] = useState<PendingStart | null>(null);
   useEffect(() => { let active = true; Promise.all([api("/api/reading/passages"), api("/api/reading/tests")]).then(async ([passages, fullTests]) => { if (!passages.ok || !fullTests.ok) throw new Error(); if (active) { setItems(await passages.json() as Summary[]); setTests(await fullTests.json() as TestSummary[]); setStatus("ready"); } }).catch(() => { if (active) setStatus("error"); }); return () => { active = false; }; }, []);
   useEffect(() => {
@@ -328,6 +332,18 @@ export function ReadingLibrary({ user, onLogout }: { user: AccountUser | null; o
   }
   const visiblePassages = items.filter(item => partNumber === null || item.partNumber === partNumber);
   const visibleCount = contentType === "passage" ? visiblePassages.length : tests.length;
+  const pageCount = Math.ceil(visibleCount / LIBRARY_PAGE_SIZE);
+  const start = (page - 1) * LIBRARY_PAGE_SIZE;
+  const end = start + LIBRARY_PAGE_SIZE;
+  function filterLibrary(type: "passage" | "test", part: number | null = null) {
+    setContentType(type);
+    setPartNumber(part);
+    setPage(1);
+  }
+  function changePage(next: number) {
+    setPage(next);
+    resultsRef.current?.scrollIntoView({ block: "start" });
+  }
   return <div className={styles.libraryPage}>
     <AppHeader active="reading" user={user} onLogout={onLogout} />
     <main className={styles.library}>
@@ -337,25 +353,30 @@ export function ReadingLibrary({ user, onLogout }: { user: AccountUser | null; o
       <div className={styles.libraryLayout}>
         <aside className={styles.filterPanel} aria-label="Lọc dạng bài">
           <h2>Reading</h2>
-          <label className={styles.filterChoice}><input type="radio" name="contentType" checked={contentType === "passage"} onChange={() => { setContentType("passage"); setPartNumber(null); }} /> <span>Bài lẻ</span></label>
-          <div className={styles.partChoices}>{[1, 2, 3].map(part => <label key={part} className={styles.filterChoice}><input type="radio" name="partNumber" checked={contentType === "passage" && partNumber === part} onChange={() => { setContentType("passage"); setPartNumber(part); }} /> <span>Passage {part}</span></label>)}</div>
-          <label className={styles.filterChoice}><input type="radio" name="contentType" checked={contentType === "test"} onChange={() => setContentType("test")} /> <span>Full test</span></label>
+          <label className={styles.filterChoice}><input type="radio" name="contentType" checked={contentType === "passage" && partNumber === null} onChange={() => filterLibrary("passage")} /> <span>Bài lẻ</span></label>
+          <div className={styles.partChoices}>{[1, 2, 3].map(part => <label key={part} className={styles.filterChoice}><input type="radio" name="contentType" checked={contentType === "passage" && partNumber === part} onChange={() => filterLibrary("passage", part)} /> <span>Passage {part}</span></label>)}</div>
+          <label className={styles.filterChoice}><input type="radio" name="contentType" checked={contentType === "test"} onChange={() => filterLibrary("test")} /> <span>Full test</span></label>
         </aside>
-        <section className={styles.libraryResults} aria-labelledby="results-title">
+        <section ref={resultsRef} className={styles.libraryResults} aria-labelledby="results-title">
           <div className={styles.libraryTitle}><div><p className={styles.eyebrow}>THƯ VIỆN BÀI ĐỌC</p><h2 id="results-title">{contentType === "test" ? "Full test" : partNumber ? `Passage ${partNumber}` : "Passage mới nhất"}</h2></div><span>{visibleCount} bài</span></div>
-          {status === "loading" ? <p className={styles.listState}>Đang tải danh sách...</p> : status === "error" ? <div className={styles.listState} role="alert"><p>Không thể tải danh sách bài đọc lúc này.</p><button type="button" onClick={() => window.location.reload()}>Thử tải lại</button></div> : contentType === "passage" ? visiblePassages.length === 0 ? <p className={styles.listState}>Chưa có passage được xuất bản trong mục này.</p> : <div className={styles.libraryGrid}>{visiblePassages.map(item => <article className={styles.libraryCard} key={item.id}>
+          {status === "loading" ? <p className={styles.listState}>Đang tải danh sách...</p> : status === "error" ? <div className={styles.listState} role="alert"><p>Không thể tải danh sách bài đọc lúc này.</p><button type="button" onClick={() => window.location.reload()}>Thử tải lại</button></div> : contentType === "passage" ? visiblePassages.length === 0 ? <p className={styles.listState}>Chưa có passage được xuất bản trong mục này.</p> : <div className={styles.libraryGrid}>{visiblePassages.slice(start, end).map(item => <article className={styles.libraryCard} key={item.id}>
             <div className={styles.cardCover} data-part={item.partNumber}><span>PASSAGE {item.partNumber}</span><span aria-hidden="true">0{item.partNumber}</span></div>
             <div className={styles.libraryCardBody}><h3 title={item.title}>{item.title}</h3><p className={styles.cardMeta}>{item.questionCount} câu hỏi</p><ul className={styles.typeList}>{item.questionTypes.map(type => <li key={type}>{variantLabels[type] ?? type.replaceAll("_", " ")}</li>)}</ul>
               {authenticated && item.inProgress && <p className={styles.progressText}>{item.attemptMode === "REAL_TEST" ? "Thi thật" : "Luyện tập"} · {item.answeredCount}/{item.questionCount} câu đã trả lời</p>}
               <div className={styles.libraryCardActions}>{authenticated ? <button className={styles.startButton} type="button" onClick={() => openPassage(item)}>{item.inProgress ? "Tiếp tục" : "Làm bài"}</button> : <Link className={styles.startLink} to="/login">Đăng nhập để làm bài</Link>}{authenticated && item.latestSubmittedAttemptId !== null && <Link className={styles.cardHistoryLink} to={`/reading/history?passageId=${item.id}`}>Lịch sử</Link>}</div>
             </div>
-          </article>)}</div> : tests.length === 0 ? <p className={styles.listState}>Chưa có full test được xuất bản.</p> : <div className={styles.libraryGrid}>{tests.map(test => <article className={styles.libraryCard} key={test.id}>
+          </article>)}</div> : tests.length === 0 ? <p className={styles.listState}>Chưa có full test được xuất bản.</p> : <div className={styles.libraryGrid}>{tests.slice(start, end).map(test => <article className={styles.libraryCard} key={test.id}>
             <div className={styles.cardCover} data-part="test"><span>FULL TEST</span><span aria-hidden="true">60′</span></div>
             <div className={styles.libraryCardBody}><h3 title={test.title}>{test.title}</h3><p className={styles.cardMeta}>60 phút · {test.questionCount} câu hỏi</p>
               {authenticated && test.inProgress && <p className={styles.progressText}>{test.attemptMode === "REAL_TEST" ? "Thi thật" : "Luyện tập"} · {test.answeredCount}/{test.questionCount} câu đã trả lời</p>}
               <div className={styles.libraryCardActions}>{authenticated ? <button className={styles.startButton} type="button" onClick={() => openTest(test)}>{test.inProgress ? "Tiếp tục" : "Làm full test"}</button> : <Link className={styles.startLink} to="/login">Đăng nhập để làm bài</Link>}{authenticated && test.latestSubmittedAttemptId !== null && <Link className={styles.cardHistoryLink} to={`/reading/history?testId=${test.id}`}>Lịch sử</Link>}</div>
             </div>
           </article>)}</div>}
+          {status === "ready" && pageCount > 1 && <nav className={styles.pagination} aria-label="Phân trang thư viện">
+            <button type="button" disabled={page === 1} onClick={() => changePage(page - 1)}>Trang trước</button>
+            <span aria-live="polite">Trang {page} / {pageCount}</span>
+            <button type="button" disabled={page === pageCount} onClick={() => changePage(page + 1)}>Trang sau</button>
+          </nav>}
         </section>
       </div>
     </main>

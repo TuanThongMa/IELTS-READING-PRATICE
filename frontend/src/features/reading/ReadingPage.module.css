@@ -13,6 +13,9 @@
 .partChoices { margin: 0 0 10px 30px; padding-left: 8px; border-left: 1px solid var(--border); }
 .partChoices .filterChoice { min-height: 36px; padding-left: 12px; color: var(--text-secondary); font-weight: 500; }
 .libraryResults { min-width: 0; }
+.pagination { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 12px; margin-top: 24px; font-size: 14px; }
+.pagination button { padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.pagination button:disabled { opacity: .5; cursor: default; }
 .libraryResults > .libraryTitle { min-height: 58px; margin: 0 0 16px; }
 .libraryTitle h2 { margin: 0 0 12px; font-size: 21px; }
 .libraryGrid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }

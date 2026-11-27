@@ -91,6 +91,7 @@ export function ProfilePage({ user, onUserUpdated, onLogout }: {
         <section className={styles.panel} aria-labelledby="profile-details-title">
           <header className={styles.panelHeader}><div><h2 id="profile-details-title">Thông tin cơ bản</h2><p>Tên hiển thị sẽ được dùng trong khu vực học tập.</p></div></header>
           <form className={styles.form} onSubmit={saveProfile}>
+            <label>Email tài khoản<input type="email" value={user.email} readOnly /></label>
             <label>Tên hiển thị<input value={displayName} onChange={event => { setDisplayName(event.target.value); setProfileState("idle"); setProfileMessage(""); }} maxLength={100} autoComplete="name" required /></label>
             <div className={styles.roleLine}><span>Loại tài khoản</span><strong>{user.role === "ADMIN" ? "Quản trị viên" : "Học viên"}</strong></div>
             <div className={styles.formFooter}><button className={styles.primary} type="submit" disabled={profileState === "saving"}>{profileState === "saving" ? "Đang lưu..." : "Lưu thông tin"}</button>{profileMessage && <p className={profileState === "error" ? styles.error : styles.success} role={profileState === "error" ? "alert" : "status"}>{profileMessage}</p>}</div>

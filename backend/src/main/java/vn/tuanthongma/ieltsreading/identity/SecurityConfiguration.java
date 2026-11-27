@@ -23,7 +23,7 @@ class SecurityConfiguration {
         return http
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers("/auth/csrf", "/auth/register", "/auth/sessions", "/actuator/health").permitAll()
+                        .requestMatchers("/auth/csrf", "/auth/register", "/auth/register/verify", "/auth/sessions", "/actuator/health").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/reading/passages", "/api/reading/tests").permitAll()
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

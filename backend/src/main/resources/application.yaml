@@ -1,6 +1,17 @@
 spring:
   application:
     name: ielts-reading-api
+  mail:
+    host: smtp.gmail.com
+    port: 587
+    properties:
+      "[mail.smtp.auth]": true
+      "[mail.smtp.starttls.enable]": true
+      "[mail.smtp.starttls.required]": true
+      "[mail.smtp.ssl.checkserveridentity]": true
+      "[mail.smtp.connectiontimeout]": 5000
+      "[mail.smtp.timeout]": 5000
+      "[mail.smtp.writetimeout]": 5000
   datasource:
     url: ${DB_URL}
     username: ${DB_USERNAME}
@@ -19,6 +30,9 @@ server:
         secure: ${SESSION_COOKIE_SECURE:false}
 
 management:
+  health:
+    mail:
+      enabled: false
   endpoints:
     web:
       exposure:

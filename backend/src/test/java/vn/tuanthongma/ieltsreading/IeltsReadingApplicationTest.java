@@ -18,10 +18,10 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:ielts_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.datasource.driver-class-name=org.h2.Driver"
+        "spring.datasource.url=${TEST_DB_URL:jdbc:h2:mem:ielts_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}",
+        "spring.datasource.username=${TEST_DB_USERNAME:sa}",
+        "spring.datasource.password=${TEST_DB_PASSWORD:}",
+        "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.h2.Driver}"
 })
 @AutoConfigureMockMvc
 class IeltsReadingApplicationTest {
@@ -37,9 +37,7 @@ class IeltsReadingApplicationTest {
         var csrfResponse = mvc.perform(get("/auth/csrf")).andReturn();
         var session = (MockHttpSession) csrfResponse.getRequest().getSession(false);
         String token = JsonPath.read(csrfResponse.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token).contentType("application/json")
-                .content("{\"email\":\"publish-test@example.com\",\"password\":\"password123\",\"displayName\":\"Publish\"}"))
-                .andExpect(status().isCreated());
+        TestLearners.create(jdbc, "publish-test@example.com", "password123", "Publish");
         mvc.perform(post("/auth/sessions").session(session).header("X-CSRF-TOKEN", token).contentType("application/json")
                 .content("{\"email\":\"publish-test@example.com\",\"password\":\"password123\"}")).andExpect(status().isOk());
         token = JsonPath.read(mvc.perform(get("/auth/csrf").session(session)).andReturn().getResponse().getContentAsString(), "$.token");
@@ -89,7 +87,7 @@ class IeltsReadingApplicationTest {
         var otherCsrf = mvc.perform(get("/auth/csrf")).andReturn();
         var otherSession = (MockHttpSession) otherCsrf.getRequest().getSession(false);
         String otherToken = JsonPath.read(otherCsrf.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/auth/register").session(otherSession).header("X-CSRF-TOKEN", otherToken).contentType("application/json").content("{\"email\":\"other-attempt@example.com\",\"password\":\"password123\",\"displayName\":\"Other\"}")).andExpect(status().isCreated());
+        TestLearners.create(jdbc, "other-attempt@example.com", "password123", "Other");
         mvc.perform(post("/auth/sessions").session(otherSession).header("X-CSRF-TOKEN", otherToken).contentType("application/json").content("{\"email\":\"other-attempt@example.com\",\"password\":\"password123\"}")).andExpect(status().isOk());
         otherToken = JsonPath.read(mvc.perform(get("/auth/csrf").session(otherSession)).andReturn().getResponse().getContentAsString(), "$.token");
         mvc.perform(get("/api/reading/attempts/" + attemptId).session(otherSession)).andExpect(status().isNotFound());
@@ -143,9 +141,7 @@ class IeltsReadingApplicationTest {
         var session = (MockHttpSession) response.getRequest().getSession(false);
         String token = JsonPath.read(response.getResponse().getContentAsString(), "$.token");
         String credentials = "{\"email\":\"matching-test@example.com\",\"password\":\"password123\"}";
-        mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token).contentType("application/json")
-                .content("{\"email\":\"matching-test@example.com\",\"password\":\"password123\",\"displayName\":\"Matching\"}"))
-                .andExpect(status().isCreated());
+        TestLearners.create(jdbc, "matching-test@example.com", "password123", "Matching");
         jdbc.update("UPDATE users SET role = 'ADMIN' WHERE email_normalized = ?", "matching-test@example.com");
         mvc.perform(post("/auth/sessions").session(session).header("X-CSRF-TOKEN", token).contentType("application/json").content(credentials)).andExpect(status().isOk());
         token = JsonPath.read(mvc.perform(get("/auth/csrf").session(session)).andReturn().getResponse().getContentAsString(), "$.token");
@@ -210,10 +206,7 @@ class IeltsReadingApplicationTest {
         var tokenResponse = mvc.perform(get("/auth/csrf")).andReturn();
         var session = (MockHttpSession) tokenResponse.getRequest().getSession(false);
         String token = JsonPath.read(tokenResponse.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token)
-                .contentType("application/json").content("""
-                        {"email":"admin-role-test@example.com","password":"password123","displayName":"Role test"}
-                        """)).andExpect(status().isCreated());
+        TestLearners.create(jdbc, "admin-role-test@example.com", "password123", "Role test");
         String credentials = """
                 {"email":"admin-role-test@example.com","password":"password123"}
                 """;
@@ -495,8 +488,7 @@ class IeltsReadingApplicationTest {
                 """;
         mvc.perform(post("/auth/register").session(session).contentType("application/json").content(registration))
                 .andExpect(status().isForbidden());
-        mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token)
-                .contentType("application/json").content(registration)).andExpect(status().isCreated());
+        TestLearners.create(jdbc, "Session-Test@example.com", "password123", "Test learner");
         mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token)
                 .contentType("application/json").content(registration)).andExpect(status().isConflict());
         mvc.perform(post("/auth/sessions").session(session).header("X-CSRF-TOKEN", token)

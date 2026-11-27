@@ -21,10 +21,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @SpringBootTest(properties = {
-        "spring.datasource.url=jdbc:h2:mem:reading_data_load_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
-        "spring.datasource.username=sa",
-        "spring.datasource.password=",
-        "spring.datasource.driver-class-name=org.h2.Driver"
+        "spring.datasource.url=${TEST_DB_URL:jdbc:h2:mem:reading_data_load_test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1}",
+        "spring.datasource.username=${TEST_DB_USERNAME:sa}",
+        "spring.datasource.password=${TEST_DB_PASSWORD:}",
+        "spring.datasource.driver-class-name=${TEST_DB_DRIVER:org.h2.Driver}"
 })
 @AutoConfigureMockMvc
 class ReadingDataLoadHttpTest {

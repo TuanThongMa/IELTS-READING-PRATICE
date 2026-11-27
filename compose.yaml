@@ -20,6 +20,8 @@ services:
       context: ./backend
     environment:
       SERVER_PORT: 8080
+      SPRING_MAIL_USERNAME: ${SPRING_MAIL_USERNAME:-}
+      SPRING_MAIL_PASSWORD: ${SPRING_MAIL_PASSWORD:-}
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-ielts_reading}
       DB_USERNAME: ${POSTGRES_USER:-ielts_app}
       DB_PASSWORD: ${POSTGRES_PASSWORD:-change-this-local-password}

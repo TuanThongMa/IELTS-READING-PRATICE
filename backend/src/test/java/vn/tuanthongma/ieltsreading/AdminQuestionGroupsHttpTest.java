@@ -33,11 +33,7 @@ class AdminQuestionGroupsHttpTest {
         var csrf = mvc.perform(get("/auth/csrf")).andReturn();
         MockHttpSession session = (MockHttpSession) csrf.getRequest().getSession(false);
         String token = JsonPath.read(csrf.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token)
-                        .contentType("application/json").content("""
-                                {"email":"%s","password":"test-password-123","displayName":"Question Types"}
-                                """.formatted(email)))
-                .andExpect(status().isCreated());
+        TestLearners.create(jdbc, email, "test-password-123", "Question Types");
         jdbc.update("UPDATE users SET role = 'ADMIN' WHERE email_normalized = ?", email);
         mvc.perform(post("/auth/sessions").session(session).header("X-CSRF-TOKEN", token)
                         .contentType("application/json").content("""

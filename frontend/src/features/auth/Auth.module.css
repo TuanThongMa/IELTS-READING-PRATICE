@@ -19,6 +19,7 @@
 .form input { width: 100%; min-height: 46px; border: 1px solid #94a3b8; border-radius: var(--radius); padding: 10px 12px; color: var(--text); background: var(--surface); }
 .password { display: flex; position: relative; }
 .password input { padding-right: 70px; }
+.password input::-ms-reveal { display: none; }
 .password button { position: absolute; right: 8px; top: 5px; height: 36px; border: 0; background: transparent; color: var(--primary-soft-text); cursor: pointer; font-size: 13px; font-weight: 600; }
 .hint { margin: -10px 0 0; color: var(--text-secondary); font-size: 12px; }
 .fieldError { color: var(--danger); font-size: 13px; font-weight: 400; line-height: 1.5; }
@@ -26,6 +27,7 @@
 .error { margin: 0; padding: 12px; background: var(--danger-bg); color: var(--danger); border-radius: var(--radius); font-size: 13px; line-height: 1.5; }
 .primary { min-height: 46px; border: 0; border-radius: var(--radius); background: var(--primary); color: var(--on-primary); font-weight: 600; padding: 10px 20px; cursor: pointer; }
 .primary:hover { background: var(--primary-hover); }
+.loginLink { display: grid; place-items: center; margin-top: 24px; text-decoration: none; }
 .primary:disabled { opacity: .65; cursor: wait; }
 .switch { margin: 24px 0 0; text-align: center; }
 .switch a { color: var(--primary-soft-text); font-weight: 600; }
@@ -38,3 +40,9 @@
   .intro p { margin: 0; font-size: 14px; }
   .panel { padding: 26px; }
 }
+
+.fields { display: grid; gap: 18px; border: 0; padding: 0; margin: 0; min-width: 0; }
+.description strong { overflow-wrap: anywhere; }
+.codeActions { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.codeActions button { border: 0; background: transparent; color: var(--primary-soft-text); padding: 6px 0; font: inherit; cursor: pointer; }
+.codeActions button:disabled { color: var(--text-secondary); cursor: default; }

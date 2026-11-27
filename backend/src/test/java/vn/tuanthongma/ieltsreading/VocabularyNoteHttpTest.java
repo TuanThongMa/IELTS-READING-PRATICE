@@ -36,10 +36,7 @@ class VocabularyNoteHttpTest {
         var csrf = mvc.perform(get("/auth/csrf")).andReturn();
         MockHttpSession session = (MockHttpSession) csrf.getRequest().getSession(false);
         String token = JsonPath.read(csrf.getResponse().getContentAsString(), "$.token");
-        mvc.perform(post("/auth/register").session(session).header("X-CSRF-TOKEN", token)
-                .contentType("application/json").content("""
-                {"email":"%s","password":"test-password-123","displayName":"Vocabulary Test"}
-                """.formatted(email))).andExpect(status().isCreated());
+        TestLearners.create(jdbc, email, "test-password-123", "Vocabulary Test");
         mvc.perform(post("/auth/sessions").session(session).header("X-CSRF-TOKEN", token)
                 .contentType("application/json").content("""
                 {"email":"%s","password":"test-password-123"}

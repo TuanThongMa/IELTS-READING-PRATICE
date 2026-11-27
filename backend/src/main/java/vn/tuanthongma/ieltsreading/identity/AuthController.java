@@ -1,13 +1,17 @@
 package vn.tuanthongma.ieltsreading.identity;
 
+import jakarta.mail.internet.AddressException;
+import jakarta.mail.internet.InternetAddress;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Map;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -25,17 +29,20 @@ class AuthController {
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$", Pattern.UNICODE_CHARACTER_CLASS);
     private final JdbcTemplate jdbc;
     private final PasswordEncoder passwords;
+    private final RegistrationVerification verification;
     private final String dummyHash;
     private final HttpSessionSecurityContextRepository contexts = new HttpSessionSecurityContextRepository();
 
-    AuthController(JdbcTemplate jdbc, PasswordEncoder passwords) {
+    AuthController(JdbcTemplate jdbc, PasswordEncoder passwords, RegistrationVerification verification) {
         this.jdbc = jdbc;
         this.passwords = passwords;
+        this.verification = verification;
         this.dummyHash = passwords.encode("not-a-real-password");
     }
 
     record Credentials(String email, String password) {}
     record Registration(String email, String password, String displayName) {}
+    record Confirmation(UUID challengeId, String code) {}
     record ProfileUpdate(String displayName) {}
     record PasswordChange(String currentPassword, String newPassword) {}
     record Account(long id, String email, String displayName, String role, String passwordHash, boolean active) {}
@@ -47,8 +54,8 @@ class AuthController {
     }
 
     @PostMapping("/auth/register")
-    @ResponseStatus(HttpStatus.CREATED)
-    void register(@RequestBody Registration input) {
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    RegistrationVerification.Challenge register(@RequestBody Registration input) {
         String email = input.email() == null ? "" : input.email().trim();
         String name = input.displayName() == null ? "" : input.displayName().trim();
         String password = input.password();
@@ -57,12 +64,24 @@ class AuthController {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Thông tin đăng ký không hợp lệ.");
         }
         try {
-            jdbc.update("""
-                    INSERT INTO users (email, email_normalized, password_hash, display_name, role, created_at, updated_at)
-                    VALUES (?, ?, ?, ?, 'LEARNER', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-                    """, email, normalize(email), passwords.encode(password), name);
-        } catch (DuplicateKeyException ex) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Email đã được sử dụng.");
+            InternetAddress address = new InternetAddress(email, true);
+            address.validate();
+            if (address.isGroup() || !email.equals(address.getAddress())) throw new AddressException();
+        } catch (AddressException invalid) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Email không hợp lệ.");
+        }
+        return verification.start(email, normalize(email), password, name);
+    }
+
+    @PostMapping("/auth/register/verify")
+    ResponseEntity<Void> verify(@RequestBody Confirmation input) {
+        if (input.challengeId() == null || input.code() == null || !input.code().matches("[0-9]{6}")) {
+            return ResponseEntity.badRequest().build();
+        }
+        try {
+            return ResponseEntity.status(verification.verify(input.challengeId(), input.code())).build();
+        } catch (DuplicateKeyException alreadyRegistered) {
+            return ResponseEntity.status(HttpStatus.CONFLICT).build();
         }
     }
 

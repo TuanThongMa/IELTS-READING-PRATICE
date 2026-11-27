@@ -49,6 +49,52 @@ function AuthPage({ register, onSignedIn }: { register: boolean; onSignedIn: (us
   const [error, setError] = useState("");
   const [emailError, setEmailError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [challengeId, setChallengeId] = useState("");
+  const [registered, setRegistered] = useState(false);
+  const [code, setCode] = useState("");
+  const [resendAt, setResendAt] = useState(0);
+  const [now, setNow] = useState(Date.now);
+  const [notice, setNotice] = useState("");
+  const waitSeconds = Math.max(0, Math.ceil((resendAt - now) / 1000));
+  useEffect(() => {
+    if (!resendAt) return;
+    const timer = window.setInterval(() => {
+      const time = Date.now();
+      setNow(time);
+      if (time >= resendAt) setResendAt(0);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, [resendAt]);
+
+  function startCooldown(seconds: number) {
+    const time = Date.now();
+    setNow(time);
+    setResendAt(time + seconds * 1000);
+  }
+  async function requestCode() {
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await api("/auth/register", "POST", { email: email.trim(), password, displayName: name });
+      if (response.status === 429) {
+        startCooldown(60);
+        setError("Vừa có yêu cầu gửi mã đến email này. Vui lòng chờ trước khi gửi lại.");
+      } else if (response.status === 409) {
+        setChallengeId("");
+        setEmailError("Email này đã được sử dụng. Bạn có thể đăng nhập.");
+      } else if (!response.ok) {
+        setError(response.status === 400 ? "Thông tin đăng ký chưa hợp lệ." : "Chưa thể gửi email xác nhận. Vui lòng thử lại.");
+      } else {
+        const result = await response.json() as { challengeId: string; resendAfterSeconds: number };
+        setChallengeId(result.challengeId);
+        setCode("");
+        startCooldown(result.resendAfterSeconds);
+        setNotice("Đã gửi mã xác nhận. Hãy kiểm tra cả mục thư rác.");
+      }
+    } catch { setError("Không thể kết nối tới máy chủ. Vui lòng thử lại."); }
+    finally { setBusy(false); }
+  }
   const navigate = useNavigate();
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -63,19 +109,36 @@ function AuthPage({ register, onSignedIn }: { register: boolean; onSignedIn: (us
     if (register && password !== confirm) { setError("Mật khẩu xác nhận chưa khớp."); return; }
     if (register && password.length < 8) { setError("Mật khẩu cần ít nhất 8 ký tự."); return; }
     if (new TextEncoder().encode(password).length > 72) { setError("Mật khẩu quá dài, vui lòng rút ngắn."); return; }
+    if (register && !challengeId) {
+      await requestCode();
+      return;
+    }
+    if (challengeId && !/^[0-9]{6}$/.test(code)) { setError("Vui lòng nhập đủ 6 chữ số."); return; }
     setBusy(true);
     try {
       if (register) {
-        const response = await api("/auth/register", "POST", { email, password, displayName: name });
-        if (!response.ok) {
-          if (response.status === 409) setEmailError("Email này đã được sử dụng.");
-          else setError(response.status === 400 ? "Thông tin đăng ký chưa hợp lệ. Vui lòng kiểm tra lại." : "Không thể đăng ký lúc này. Vui lòng thử lại.");
+        const verification = await api("/auth/register/verify", "POST", { challengeId, code });
+        if (!verification.ok) {
+          const messages: Record<number, string> = {
+            400: "Mã chưa đúng. Hãy kiểm tra lại email.",
+            409: "Email đã có tài khoản. Bạn có thể đăng nhập.",
+            410: "Mã đã hết hiệu lực hoặc đã được sử dụng. Bạn có thể đăng nhập hoặc yêu cầu mã mới.",
+            429: "Bạn đã nhập sai 5 lần. Hãy yêu cầu mã mới.",
+          };
+          setNotice("");
+          setError(messages[verification.status] ?? "Chưa thể xác nhận. Vui lòng thử lại.");
           return;
         }
+        setPassword("");
+        setConfirm("");
+        setCode("");
+        setResendAt(0);
+        setRegistered(true);
+        return;
       }
       const response = await api("/auth/sessions", "POST", { email, password });
       if (!response.ok) {
-        setError(register ? "Tài khoản đã tạo, nhưng chưa thể đăng nhập. Hãy thử đăng nhập lại." : response.status === 401 ? "Email hoặc mật khẩu không đúng." : "Không thể đăng nhập lúc này. Vui lòng thử lại.");
+        setError(response.status === 401 ? "Email hoặc mật khẩu không đúng." : "Không thể đăng nhập lúc này. Vui lòng thử lại.");
         return;
       }
       onSignedIn(await response.json() as User);
@@ -91,19 +154,30 @@ function AuthPage({ register, onSignedIn }: { register: boolean; onSignedIn: (us
         <h1>Luyện IELTS Reading<br />theo tiến độ của bạn.</h1>
         <p>Làm bài, xem kết quả và theo dõi quá trình học của bạn trong một không gian tập trung.</p>
       </section>
-      <section className={styles.panel}>
-        <h2>{register ? "Tạo tài khoản" : "Đăng nhập"}</h2>
-        <p className={styles.description}>{register ? "Bắt đầu lưu lại quá trình luyện tập của bạn." : "Tiếp tục hành trình luyện đọc của bạn."}</p>
+      {registered ? <section className={styles.panel}>
+        <h2>Đăng ký tài khoản thành công</h2>
+        <Link autoFocus replace to="/login" className={`${styles.primary} ${styles.loginLink}`}>Trở về trang đăng nhập</Link>
+      </section> : <section className={styles.panel}>
+        <h2>{challengeId ? "Xác nhận email" : register ? "Tạo tài khoản" : "Đăng nhập"}</h2>
+        <p className={styles.description}>{challengeId ? <>Nhập mã 6 chữ số đã gửi đến <strong>{email.trim()}</strong>. Mã có hiệu lực trong 10 phút.</> : register ? "Bắt đầu lưu lại quá trình luyện tập của bạn." : "Tiếp tục hành trình luyện đọc của bạn."}</p>
         <form onSubmit={submit} className={styles.form} noValidate>
-          {register && <label>Tên hiển thị<input value={name} onChange={e => setName(e.target.value)} required maxLength={100} autoComplete="name" /></label>}
-          <label>Email<input type="email" value={email} onChange={e => { setEmail(e.target.value); setEmailError(""); }} required maxLength={254} autoComplete="email" aria-invalid={Boolean(emailError)} aria-describedby={emailError ? "email-error" : undefined} />{emailError && <span id="email-error" className={styles.fieldError} role="alert">{emailError}</span>}</label>
-          <label>Mật khẩu<div className={styles.password}><input type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} required minLength={register ? 8 : undefined} autoComplete={register ? "new-password" : "current-password"} /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}>{showPassword ? "Ẩn" : "Hiện"}</button></div></label>
-          {register && <><p className={styles.hint}>Ít nhất 8 ký tự.</p><label>Xác nhận mật khẩu<input type={showPassword ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} required autoComplete="new-password" /></label></>}
+          {challengeId ? <label>Mã xác nhận<input autoFocus key="code" inputMode="numeric" autoComplete="one-time-code" maxLength={6}
+            value={code} onChange={e => setCode(e.target.value.replace(/[^0-9]/g, ""))} /></label> : <fieldset disabled={busy} className={styles.fields}>
+            {register && <label>Tên hiển thị<input value={name} onChange={e => setName(e.target.value)} required maxLength={100} autoComplete="name" /></label>}
+            <label>Email<input type="email" value={email} onChange={e => { setEmail(e.target.value); setEmailError(""); setResendAt(0); setError(""); }} required maxLength={254} autoComplete="email" aria-invalid={Boolean(emailError)} aria-describedby={emailError ? "email-error" : undefined} />{emailError && <span id="email-error" className={styles.fieldError} role="alert">{emailError}</span>}</label>
+            <label>Mật khẩu<div className={styles.password}><input type={showPassword ? "text" : "password"} value={password} onChange={e => setPassword(e.target.value)} required minLength={register ? 8 : undefined} autoComplete={register ? "new-password" : "current-password"} /><button type="button" onClick={() => setShowPassword(!showPassword)} aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}>{showPassword ? "Ẩn" : "Hiện"}</button></div></label>
+            {register && <><p className={styles.hint}>Ít nhất 8 ký tự.</p><label>Xác nhận mật khẩu<input type={showPassword ? "text" : "password"} value={confirm} onChange={e => setConfirm(e.target.value)} required autoComplete="new-password" /></label></>}
+          </fieldset>}
+          {challengeId && notice && <p role="status" className={styles.hint}>{notice}</p>}
           {error && <p className={styles.error} role="alert">{error}</p>}
-          <button className={styles.primary} disabled={busy}>{busy ? "Đang xử lý..." : register ? "Đăng ký" : "Đăng nhập"}</button>
+          <button className={styles.primary} disabled={busy || (register && !challengeId && waitSeconds > 0)}>{busy ? "Đang xử lý..." : challengeId ? "Xác nhận và tạo tài khoản" : register ? (waitSeconds ? `Gửi mã sau ${waitSeconds}s` : "Gửi mã xác nhận") : "Đăng nhập"}</button>
+          {challengeId && <div className={styles.codeActions}>
+            <button type="button" disabled={busy || waitSeconds > 0} onClick={requestCode}>{waitSeconds ? `Gửi lại sau ${waitSeconds}s` : "Gửi lại mã"}</button>
+            <button type="button" disabled={busy} onClick={() => { setChallengeId(""); setCode(""); setError(""); setNotice(""); setResendAt(0); }}>Đổi email</button>
+          </div>}
         </form>
         <p className={styles.switch}>{register ? "Đã có tài khoản?" : "Chưa có tài khoản?"} <Link to={register ? "/login" : "/register"}>{register ? "Đăng nhập" : "Đăng ký"}</Link></p>
-      </section>
+      </section>}
     </div>
   </main>;
 }
