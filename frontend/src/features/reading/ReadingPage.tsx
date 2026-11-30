@@ -20,6 +20,7 @@ type Attempt = { id: number; passageId: number; status: string; mode: ReadingMod
 type Answers = Record<number, string>;
 type SaveState = "saved" | "saving" | "failed";
 type Highlight = { id: number; startOffset: number; endOffset: number; selectedText: string; prefixContext: string; suffixContext: string };
+type ClearTarget = { id: number; trigger: HTMLElement; left: number; top: number; above: boolean };
 type TextSelectionMenu = { start: number; end: number; text: string; context: string; left: number; top: number; width: number; maxHeight: number };
 type LookupSense = { id: number; partOfSpeech: string; phoneticText: string | null; audioUrl: string | null; definition: string; example: string | null; relatedWords: { word: string; relationType: string }[] };
 type LookupEntry = { id: number; word: string; sourceUrl: string; senses: LookupSense[] };
@@ -30,6 +31,10 @@ export function PassageText({ body, passageId, attemptId, attemptType, allowDict
   const root = useRef<HTMLDivElement>(null);
   const selectionRange = useRef<Range | null>(null);
   const [highlights, setHighlights] = useState<Highlight[]>([]);
+  const [clearTarget, setClearTarget] = useState<ClearTarget | null>(null);
+  const clearPopup = useRef<HTMLDivElement>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [deleteErrorId, setDeleteErrorId] = useState<number | null>(null);
   const [menu, setMenu] = useState<TextSelectionMenu | null>(null);
   const [entries, setEntries] = useState<LookupEntry[]>([]);
   const [lookupState, setLookupState] = useState<"idle" | "loading" | "ready" | "error">("idle");
@@ -89,6 +94,42 @@ export function PassageText({ body, passageId, attemptId, attemptType, allowDict
     };
   }, [menu?.start, menu?.end]);
 
+  useEffect(() => {
+    if (!clearTarget) return;
+    const dismiss = () => setClearTarget(null);
+    const outside = (event: globalThis.PointerEvent) => {
+      if (event.target instanceof Node && !clearPopup.current?.contains(event.target) && !clearTarget.trigger.contains(event.target)) dismiss();
+    };
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        dismiss();
+        clearTarget.trigger.focus({ preventScroll: true });
+      }
+    };
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("keydown", escape);
+    window.addEventListener("scroll", dismiss, true);
+    window.addEventListener("resize", dismiss);
+    return () => {
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("keydown", escape);
+      window.removeEventListener("scroll", dismiss, true);
+      window.removeEventListener("resize", dismiss);
+    };
+  }, [clearTarget]);
+
+  function openClearAction(id: number, trigger: HTMLElement, click?: MouseEvent<HTMLElement>) {
+    if (click && window.getSelection()?.isCollapsed === false) return;
+    const lines = Array.from(trigger.getClientRects());
+    const line = lines.find(rect => click && click.clientY >= rect.top && click.clientY <= rect.bottom) ?? lines[0];
+    if (!line) return;
+    const above = line.top >= 90;
+    const center = click?.detail ? click.clientX : line.left + line.width / 2;
+    setMenu(null);
+    setDeleteErrorId(null);
+    setClearTarget({ id, trigger, above, left: center, top: above ? line.top - 8 : line.bottom + 8 });
+  }
+
   function locateSelection(event: MouseEvent<HTMLDivElement> | TouchEvent<HTMLDivElement>) {
     const selection = window.getSelection();
     const container = root.current;
@@ -110,6 +151,7 @@ export function PassageText({ body, passageId, attemptId, attemptType, allowDict
     selectionRange.current = range.cloneRange();
     const position = selectionToolsPosition(rect);
     const selected: TextSelectionMenu = { start, end, text: selectedText, context, ...position };
+    setClearTarget(null);
     setMenu(selected);
     setEntries([]); setLookupState("idle"); setMessage(""); setSenseId(null);
     setCategoryIds([]); setCategoryError(""); setCategoryPickerOpen(false); setNoteSaved(false);
@@ -132,12 +174,17 @@ export function PassageText({ body, passageId, attemptId, attemptType, allowDict
     finally { setSaving(false); }
   }
 
-  async function removeHighlight(highlight: Highlight) {
+  async function removeHighlight(id: number) {
+    if (deletingId !== null) return;
+    setDeletingId(id);
+    setDeleteErrorId(null);
     try {
-      const response = await api(`/api/reading/passages/${passageId}/highlights/${highlight.id}?attemptType=${attemptType}&attemptId=${attemptId}`, "DELETE");
+      const response = await api(`/api/reading/passages/${passageId}/highlights/${id}?attemptType=${attemptType}&attemptId=${attemptId}`, "DELETE");
       if (!response.ok) throw new Error();
-      setHighlights(current => current.filter(item => item.id !== highlight.id));
-    } catch { setMessage("Chưa xóa được highlight."); }
+      setHighlights(current => current.filter(item => item.id !== id));
+      setClearTarget(current => current?.id === id ? null : current);
+    } catch { setDeleteErrorId(id); }
+    finally { setDeletingId(null); }
   }
 
   async function lookup(selection = menu) {
@@ -214,9 +261,27 @@ export function PassageText({ body, passageId, attemptId, attemptType, allowDict
         </button>}
       </aside>
       <div ref={root} className={styles.passageBody} onMouseUp={locateSelection} onTouchEnd={locateSelection}>{segments.map((segment, index) => segment.highlight
-        ? <mark className={styles.userHighlight} key={`h-${segment.highlight.id}`} title="Chọn để bỏ highlight" onClick={() => void removeHighlight(segment.highlight!)}>{segment.text}</mark>
+        ? <mark className={styles.userHighlight} key={`h-${segment.highlight.id}`} role="button" tabIndex={0}
+            aria-expanded={clearTarget?.id === segment.highlight.id}
+            onClick={event => openClearAction(segment.highlight!.id, event.currentTarget, event)}
+            onKeyDown={event => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                if (!event.repeat) openClearAction(segment.highlight!.id, event.currentTarget);
+              }
+            }}>{segment.text}</mark>
         : <span key={`t-${index}`}>{segment.text}</span>)}</div>
     </div>
+    {clearTarget && <div ref={clearPopup} className={styles.clearPopup} data-above={clearTarget.above}
+      style={{ left: `clamp(56px, ${clearTarget.left}px, calc(100vw - 56px))`, top: clearTarget.top }}>
+      <button autoFocus type="button" disabled={deletingId !== null} onClick={() => void removeHighlight(clearTarget.id)}>
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M4 6h16M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7" />
+        </svg>
+        Clear highlight
+      </button>
+      {deleteErrorId === clearTarget.id && <span role="alert">Chưa xóa được highlight.</span>}
+    </div>}
     {menu && <div className={styles.selectionTools} style={{ left: menu.left, top: menu.top, width: menu.width, maxHeight: menu.maxHeight }} onMouseDown={event => event.preventDefault()} role="dialog" aria-label="Thao tác với văn bản đã chọn">
       <div className={styles.selectionQuote}>“{menu.text}”</div><div className={styles.selectionActions}><button type="button" onClick={() => void saveHighlight()} disabled={saving}>Highlight</button>{allowDictionary && <button type="button" onClick={() => void lookup()} disabled={lookupState === "loading"}>{lookupState === "loading" ? "Đang tra..." : "Tra từ"}</button>}<button type="button" aria-label="Đóng" onClick={() => { setMenu(null); window.getSelection()?.removeAllRanges(); }}>×</button></div>
       {lookupState === "error" && <p role="status" className={styles.selectionMessage}>{message}</p>}

@@ -85,6 +85,13 @@
 .passageBody { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--font-reading); font-size: 18px; font-weight: 700; line-height: 1.8; }
 .userHighlight { padding: 0 .05em; border-radius: 2px; background: var(--highlight); color: inherit; cursor: pointer; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 .reviewHighlight { cursor: default; }
+.clearPopup { position: fixed; z-index: 15; width: 100px; transform: translateX(-50%); border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); box-shadow: 0 4px 14px rgb(15 23 42 / 16%); text-align: center; }
+.clearPopup[data-above="true"] { transform: translate(-50%, -100%); }
+.clearPopup button { display: grid; justify-items: center; gap: 4px; width: 100%; min-height: 48px; padding: 6px; border: 0; border-radius: inherit; background: transparent; color: inherit; font: 600 12px/1.4 var(--font-ui); cursor: pointer; }
+.clearPopup button:hover, .clearPopup button:focus-visible { color: var(--primary); background: var(--primary-soft); }
+.clearPopup button:disabled { opacity: .65; cursor: wait; }
+.clearPopup svg { width: 17px; height: 17px; }
+.clearPopup span { display: block; padding: 0 4px 4px; color: var(--danger); font-size: 11px; }
 .selectionTools { position: fixed; z-index: 15; width: min(380px, calc(100vw - 24px)); max-height: min(72vh, 560px); overflow: auto; overscroll-behavior: contain; padding: 9px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); box-shadow: 0 10px 30px rgb(15 23 42 / 18%); color: var(--text); font-family: var(--font-ui); font-size: 12px; font-weight: 400; line-height: 1.5; }
 .selectionQuote { overflow: hidden; padding: 4px 5px 8px; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
 .selectionActions { display: flex; gap: 6px; }
